@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#120d0f">
+<title>Swift Dash</title>
+<style>
+:root{color-scheme:dark;--bg:#120d0f;--panel:#21181b;--ink:#f6efec;--dim:#b5a5a3;--hot:#f0382b;--line:#3b2c30}
+:root[data-look=ice]{--bg:#0c1218;--panel:#18222c;--ink:#eef5fa;--dim:#9fb2c0;--hot:#38a9f0;--line:#293845}
+:root[data-look=gold]{--bg:#14110a;--panel:#241f13;--ink:#faf4e4;--dim:#b9ac8c;--hot:#f0a92b;--line:#40371f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.3 "Barlow","Roboto Condensed","Roboto",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:hidden;-webkit-user-select:none;user-select:none}
+#app{min-height:100%;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:10px 14px}
+header{display:flex;align-items:center;gap:14px}
+#clock{font-size:30px;font-weight:700;line-height:1}
+#date{color:var(--dim)}
+#mode{margin-inline-start:auto;padding:5px 12px;border-radius:6px;background:var(--hot);color:#120d0f;font-weight:700}
+#mode.live{background:var(--panel);color:var(--ink)}
+#stage{display:grid;grid-template-columns:1fr 1.05fr 1fr;gap:4px}
+#stage>div{position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tiles{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.t{background:var(--panel);border-radius:8px;padding:7px 11px}
+.t b{display:block;font-size:23px;line-height:1.1;white-space:nowrap}
+.t b small{font-size:14px;font-weight:500;color:var(--dim)}
+.t span{font-size:14px;color:var(--dim);white-space:nowrap}
+.t.warn{background:var(--hot)}.t.warn *{color:#120d0f!important}
+nav{display:flex;gap:8px}
+button,nav a{flex:1;min-height:50px;border:0;border-radius:8px;background:var(--panel);color:var(--ink);font:600 16px/1.1 inherit;font-family:inherit;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;padding:4px 8px;cursor:pointer}
+button.main{background:var(--hot);color:#120d0f}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+dialog{width:min(620px,94vw);max-height:92vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:18px}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 8px;font-size:24px}
+dialog p{margin:0 0 12px;color:var(--dim);line-height:1.45}
+.row{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+.row button{background:var(--bg)}.row button.main{background:var(--hot)}
+.row output{flex:1;text-align:center;font-size:20px;font-weight:700}
+#log{width:100%;height:130px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:13px/1.4 monospace;padding:8px;-webkit-user-select:text;user-select:text}
+#say{color:var(--ink)}
+@media(max-height:480px) and (orientation:landscape){#app{gap:5px;padding:5px 10px}#clock{font-size:22px}button,nav a{min-height:44px}.t{padding:3px 9px}.t b{font-size:18px}.t span{font-size:13px}}
+@media(orientation:portrait){#app{height:auto}#date{display:none}#stage{grid-template-columns:1fr 1fr;grid-template-rows:46vw 62vw}#road{grid-column:1/-1;grid-row:2}#stage>div:last-child{grid-column:2;grid-row:1}#tiles{grid-template-columns:repeat(2,1fr)}nav{flex-wrap:wrap}nav>*{flex:1 1 30%!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><div id="clock">--:--</div><div id="date"></div><div id="mode">Demo, not real data</div></header>
+<main id="stage"><div><canvas id="cR"></canvas></div><div id="road"><canvas id="cC"></canvas></div><div><canvas id="cS"></canvas></div></main>
+<section id="tiles"></section>
+<nav>
+<button id="bLive" class="main">Go live</button>
+<button id="bObd">Engine link</button>
+<a href="https://www.google.com/maps" target="_blank" rel="noopener">Maps</a>
+<a href="https://music.youtube.com" target="_blank" rel="noopener">Music</a>
+<button id="bFull">Full screen</button>
+<button id="bSet">Settings</button>
+</nav>
+</div>
+
+<dialog id="dSet">
+<h2>Settings</h2>
+<p>Speed alert: one beep and a red number when you go over.</p>
+<div class="row"><button id="lDown">−10</button><output id="lOut"></output><button id="lUp">+10</button></div>
+<div class="row"><button data-look="red">Red</button><button data-look="ice">Ice blue</button><button data-look="gold">Gold</button></div>
+<div class="row"><button id="bTrip">Reset trip</button><button id="bDemo">Back to demo</button></div>
+<div class="row"><button class="main" data-close>Done</button></div>
+</dialog>
+
+<dialog id="dObd">
+<h2>Engine link</h2>
+<p>Ignition on, OBD adapter plugged in, car parked. Pick the type printed on your adapter's box.</p>
+<div class="row"><button id="bBle" class="main">Bluetooth 4.0 / BLE</button><button id="bSer">Classic Bluetooth</button></div>
+<p id="say" role="status">Not connected.</p>
+<textarea id="log" readonly aria-label="Connection log"></textarea>
+<div class="row" style="margin-top:12px"><button id="bCopy">Copy log</button><button data-close>Close</button></div>
+</dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('sd_'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sd_'+k,JSON.stringify(v))}catch{}}};
+const REDLINE=6000;
+let mode='demo',limit=store.get('limit',120),over=false,audio,wake,watch=null,gpsAt=0,gpsSpeed=null,lastFix=null,gpsErr='';
+const blank=()=>({speed:null,rpm:null,coolant:null,volt:null,throttle:null,load:null,fuel:null,maf:null,head:null,gx:null,gy:null});
+let d=blank();
+const emptyTrip=()=>({km:0,sec:0,max:0});
+let trip=store.get('trip',emptyTrip()),demoTrip=emptyTrip();
+const shown={speed:0,rpm:0};
+const num=v=>typeof v==='number'&&isFinite(v);
+
+/* ---------- look ---------- */
+let C={};
+function look(n){document.documentElement.dataset.look=n;store.set('look',n);const s=getComputedStyle(document.documentElement);for(const k of['bg','panel','ink','dim','hot','line'])C[k]=s.getPropertyValue('--'+k).trim()}
+look(store.get('look','red'));
+
+/* ---------- tiles ---------- */
+const kmpl=()=>num(d.maf)&&d.maf>0&&num(d.speed)&&d.speed>5?d.speed/(d.maf*3600/(14.7*745)):null;
+const tiles=[
+ ['Coolant',()=>[d.coolant,'°C',0],()=>d.coolant>=110],
+ ['Battery',()=>[d.volt,'V',1],()=>num(d.volt)&&(d.volt<11.8||d.volt>15.2)],
+ ['Throttle',()=>[d.throttle,'%',0]],
+ ['Fuel use now',()=>[kmpl(),'km/L',1]],
+ ['Trip',()=>[T().km,'km',1]],
+ ['Drive time',()=>[Math.floor(T().sec/60),'min',0]],
+ ['Average',()=>[T().sec>5?T().km/T().sec*3600:null,'km/h',0]],
+ ['Top speed',()=>[T().max,'km/h',0]]];
+const T=()=>mode==='demo'?demoTrip:trip;
+$('tiles').innerHTML=tiles.map(t=>`<div class="t"><b></b><span>${t[0]}</span></div>`).join('');
+const cells=[...document.querySelectorAll('.t')];
+function drawTiles(){tiles.forEach((t,i)=>{const[v,u,p]=t[1]();cells[i].firstChild.innerHTML=(num(v)?v.toFixed(p):'–')+' <small>'+u+'</small>';cells[i].classList.toggle('warn',!!(t[2]&&t[2]()))});
+ const n=new Date();$('clock').textContent=n.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});$('date').textContent=n.toLocaleDateString([], {weekday:'long',day:'numeric',month:'long'});
+ const m=$('mode');m.classList.toggle('live',mode==='live');
+ m.textContent=mode==='demo'?'Demo, not real data':(obd.on?'Engine linked':'No engine link')+' · '+(gpsErr||(performance.now()-gpsAt<5000&&gpsAt?'GPS locked':'Finding GPS'))}
+
+/* ---------- drawing ---------- */
+function ctxOf(id){const c=$(id),r=Math.min(devicePixelRatio||1,1.75),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return[x,w,h]}
+const FONT='"Barlow","Roboto Condensed","Roboto",system-ui,sans-serif';
+function dial(id,o){
+ const[x,w,h]=ctxOf(id),r=Math.min(w/2,h/2)-4;if(r<20)return;const cx=w/2,cy=h/2,a0=Math.PI*.75,sw=Math.PI*1.5,at=v=>a0+sw*Math.min(1,Math.max(0,v/o.max));
+ x.fillStyle=C.panel;x.beginPath();x.arc(cx,cy,r,0,7);x.fill();
+ x.lineWidth=r*.1;x.strokeStyle=C.line;x.beginPath();x.arc(cx,cy,r*.9,a0,a0+sw);x.stroke();
+ if(o.red){x.strokeStyle=C.hot;x.globalAlpha=.45;x.beginPath();x.arc(cx,cy,r*.9,at(o.red),a0+sw);x.stroke();x.globalAlpha=1}
+ if(o.known){x.strokeStyle=C.hot;x.beginPath();x.arc(cx,cy,r*.9,a0,at(o.v));x.stroke()}
+ x.textAlign='center';x.textBaseline='middle';
+ for(let v=0;v<=o.max;v+=o.step/2){const a=at(v),big=v%o.step===0;x.strokeStyle=big?C.ink:C.dim;x.lineWidth=big?2.5:1.2;x.beginPath();x.moveTo(cx+Math.cos(a)*r*.83,cy+Math.sin(a)*r*.83);x.lineTo(cx+Math.cos(a)*r*(big?.75:.79),cy+Math.sin(a)*r*(big?.75:.79));x.stroke();
+  if(big){x.fillStyle=o.red&&v>=o.red?C.hot:C.ink;x.font=`600 ${r*.115}px ${FONT}`;x.fillText(v/o.div,cx+Math.cos(a)*r*.63,cy+Math.sin(a)*r*.63)}}
+ if(o.known){const a=at(o.v);x.strokeStyle=C.ink;x.lineWidth=r*.028;x.lineCap='round';x.beginPath();x.moveTo(cx+Math.cos(a)*r*.47,cy+Math.sin(a)*r*.47);x.lineTo(cx+Math.cos(a)*r*.86,cy+Math.sin(a)*r*.86);x.stroke();x.lineCap='butt'}
+ x.fillStyle=o.alert?C.hot:C.ink;x.font=`700 ${r*(o.small?.3:.42)}px ${FONT}`;x.fillText(o.known?Math.round(o.v/(o.round||1))*(o.round||1):'–',cx,cy);
+ x.fillStyle=C.dim;x.font=`500 ${Math.max(13,r*.105)}px ${FONT}`;x.fillText(o.unit,cx,cy+r*.29);
+ if(o.note){x.fillText(o.note,cx,cy+r*.76)}
+}
+let roll=0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+function road(dt){
+ const[x,w,h]=ctxOf('cC');if(w<40||h<40)return;const hz=h*.36,cx=w/2;
+ if(!calm.matches)roll=(roll+shown.speed*dt*.016)%1;
+ /* dusk sky, hills */
+ const g=x.createLinearGradient(0,0,0,hz);g.addColorStop(0,C.bg);g.addColorStop(1,C.hot);x.globalAlpha=.75;x.fillStyle=g;x.fillRect(0,0,w,hz);x.globalAlpha=1;
+ x.fillStyle=C.line;x.beginPath();x.moveTo(0,hz);[[0,.7],[.12,.52],[.24,.75],[.4,.45],[.52,.72],[.68,.4],[.83,.7],[1,.5]].forEach(p=>x.lineTo(p[0]*w,hz*p[1]+hz*.12));x.lineTo(w,hz);x.fill();
+ x.fillStyle=C.panel;x.fillRect(0,hz,w,h-hz);
+ const top=w*.035,bot=w*.46;x.fillStyle=C.bg;x.beginPath();x.moveTo(cx-top,hz);x.lineTo(cx+top,hz);x.lineTo(cx+bot,h);x.lineTo(cx-bot,h);x.fill();
+ const y=t=>hz+(h-hz)*t*t,hw=t=>top+(bot-top)*t*t;
+ for(let i=0;i<7;i++){const t0=(i+roll)/7,t1=Math.min(1,t0+.065);x.fillStyle=C.ink;for(const k of[-.34,.34]){x.beginPath();x.moveTo(cx+hw(t0)*(k-.018),y(t0));x.lineTo(cx+hw(t0)*(k+.018),y(t0));x.lineTo(cx+hw(t1)*(k+.018),y(t1));x.lineTo(cx+hw(t1)*(k-.018),y(t1));x.fill()}}
+ x.strokeStyle=C.dim;x.lineWidth=2;for(const s of[-1,1]){x.beginPath();x.moveTo(cx+s*top*.94,hz);x.lineTo(cx+s*bot*.94,h);x.stroke()}
+ /* hatchback, original drawing */
+ const u=Math.min(w*.30,h*.40),b=h*.9,braking=num(d.gy)&&d.gy<-.08;
+ const P=(pts,f)=>{x.fillStyle=f;x.beginPath();pts.forEach((p,i)=>x[i?'lineTo':'moveTo'](cx+p[0]*u,b-p[1]*u));x.closePath();x.fill()};
+ x.globalAlpha=.55;x.fillStyle='#000';x.beginPath();x.ellipse(cx,b,u*.6,u*.07,0,0,7);x.fill();x.globalAlpha=1;
+ P([[-.47,0],[-.29,0],[-.29,.2],[-.47,.2]],'#000');P([[.47,0],[.29,0],[.29,.2],[.47,.2]],'#000');
+ P([[-.5,.12],[-.52,.42],[-.44,.52],[-.33,.8],[-.26,.85],[.26,.85],[.33,.8],[.44,.52],[.52,.42],[.5,.12],[.44,.08],[-.44,.08]],C.hot);
+ P([[-.36,.53],[-.27,.77],[.27,.77],[.36,.53]],'#0b0a0c');P([[-.3,.86],[.3,.86],[.26,.9],[-.26,.9]],'#0b0a0c');
+ P([[-.4,.08],[-.36,.19],[.36,.19],[.4,.08]],'#0b0a0c');P([[-.15,.25],[-.15,.35],[.15,.35],[.15,.25]],'#f3ece8');
+ const lamp=braking?'#fff':'#7d0f0b';P([[-.51,.37],[-.45,.49],[-.31,.46],[-.33,.37]],lamp);P([[.51,.37],[.45,.49],[.31,.46],[.33,.37]],lamp);
+ /* compass and g-ball */
+ x.textBaseline='middle';x.textAlign='left';x.fillStyle=C.ink;x.font=`700 ${Math.max(17,h*.062)}px ${FONT}`;
+ const dir=num(d.head)?['N','NE','E','SE','S','SW','W','NW'][Math.round(d.head/45)%8]+' '+Math.round(d.head)+'°':'– °';x.fillText(dir,12,h*.07);
+ const gr=Math.min(30,h*.1),gX=w-gr-10,gY=gr+8;x.globalAlpha=.8;x.fillStyle=C.bg;x.beginPath();x.arc(gX,gY,gr,0,7);x.fill();x.globalAlpha=1;x.strokeStyle=C.dim;x.lineWidth=1;x.beginPath();x.arc(gX,gY,gr,0,7);x.moveTo(gX+gr/2,gY);x.arc(gX,gY,gr/2,0,7);x.stroke();
+ if(num(d.gy)){const c=v=>Math.max(-1,Math.min(1,v/.6));x.fillStyle=C.ink;x.beginPath();x.arc(gX+c(d.gx||0)*gr*.85,gY-c(d.gy)*gr*.85,5,0,7);x.fill()}
+}
+
+/* ---------- main loop, about 30 frames a second to suit slow car screens ---------- */
+let prev=performance.now(),tileAt=0,saveAt=0,t0=performance.now();
+function frame(n){requestAnimationFrame(frame);const dt=(n-prev)/1000;if(dt<.03)return;prev=n;const step=Math.min(dt,1);
+ if(mode==='demo')demo(n/1000);
+ else{const fresh=gpsAt&&n-gpsAt<5000;if(!fresh){gpsSpeed=null;d.gx=d.gy=null}
+  d.speed=obd.on&&num(obd.speed)?obd.speed:gpsSpeed}
+ const boot=(n-t0)/1000,sweep=boot<1.6&&!calm.matches?Math.sin(boot/1.6*Math.PI):null;
+ for(const k of['speed','rpm']){const to=num(d[k])?d[k]:0;shown[k]+=(to-shown[k])*Math.min(1,step*8)}
+ if(num(d.speed)){const tr=T();if(d.speed>2){tr.km+=d.speed*step/3600;tr.sec+=step}tr.max=Math.max(tr.max,d.speed);
+  const o=d.speed>limit;if(o&&!over&&mode==='live')beep();over=o}else over=false;
+ dial('cR',{v:sweep!==null?sweep*8000:shown.rpm,max:8000,step:1000,div:1000,red:REDLINE,round:10,small:true,unit:'rpm',note:'×1000',known:sweep!==null||num(d.rpm),alert:num(d.rpm)&&d.rpm>=REDLINE});
+ dial('cS',{v:sweep!==null?sweep*200:shown.speed,max:200,step:20,div:1,unit:'km/h',note:mode==='demo'?'demo':obd.on&&num(obd.speed)?'from car':'from GPS',known:sweep!==null||num(d.speed),alert:over});
+ road(step);
+ if(n-tileAt>300){tileAt=n;drawTiles()}
+ if(mode==='live'&&n-saveAt>10000){saveAt=n;store.set('trip',trip)}
+}
+function demo(s){const c=s%40,v=c<12?100*(1-Math.exp(-c/5)):c<26?91+9*Math.sin(c):Math.max(0,95-(c-26)*8.5);const before=d.speed??0;
+ d.gy=d.gy===null?0:d.gy*.93+.07*Math.max(-.5,Math.min(.5,(v-before)/.033/35));d.gx=.18*Math.sin(s/3);d.speed=v;
+ d.rpm=v<1?760:c<12?3900-c*110:c<26?1900+120*Math.sin(s):1300;d.coolant=89;d.volt=14.1;d.throttle=c<12?62:c<26?21:0;d.maf=c<12?24:c<26?6.5:1.6;d.head=(48+10*Math.sin(s/9)+360)%360}
+function beep(){try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch{}}
+
+/* ---------- GPS ---------- */
+const rad=v=>v*Math.PI/180;
+function metres(a,b){const p=rad(b.latitude-a.latitude),q=rad(b.longitude-a.longitude),h=Math.sin(p/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(q/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
+function onFix(p){const c=p.coords;gpsErr='';if(c.accuracy>60)return;
+ let ms=c.speed;const dt=lastFix?(p.timestamp-lastFix.t)/1000:0;
+ if(!num(ms)&&lastFix&&dt>.3&&dt<6)ms=metres(lastFix.c,c)/dt;
+ if(!num(ms)){lastFix={c,t:p.timestamp,ms:null,head:null};return}
+ if(ms<.7)ms=0;
+ const head=num(c.heading)&&ms>1.5?c.heading:null;if(head!==null)d.head=head;
+ if(lastFix&&num(lastFix.ms)&&dt>.2&&dt<4){d.gy=(ms-lastFix.ms)/dt/9.81;if(head!==null&&lastFix.head!==null){const t=((head-lastFix.head+540)%360)-180;d.gx=rad(t)/dt*ms/9.81}else d.gx=0}
+ gpsSpeed=ms*3.6;gpsAt=performance.now();lastFix={c,t:p.timestamp,ms,head}}
+async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='live')keepAwake()});
+function goLive(){if(mode!=='live'){mode='live';d=blank();gpsAt=0;lastFix=null;over=false}
+ try{audio??=new AudioContext();audio.resume()}catch{}
+ keepAwake();$('bLive').textContent='Live';$('bLive').classList.remove('main');
+ if(watch!==null)navigator.geolocation.clearWatch(watch);
+ if(!isSecureContext||!navigator.geolocation){gpsErr='GPS needs the https link';return}
+ watch=navigator.geolocation.watchPosition(onFix,e=>{gpsErr=e.code===1?'Location is blocked':''},{enableHighAccuracy:true,maximumAge:0,timeout:20000})}
+
+/* ---------- OBD adapter (ELM327). Read requests only: nothing is written to the car. ---------- */
+const obd={on:false,speed:null,send:null,close:null};
+let buf='',done=null,lines=[];
+const note=t=>{lines.push(t);if(lines.length>300)lines.shift();$('log').value=lines.join('\n');$('log').scrollTop=1e6};
+const say=t=>{$('say').textContent=t;note('# '+t)};
+function rx(bytes){buf+=new TextDecoder().decode(bytes);if(buf.includes('>')){const r=buf.replace(/[>\0]/g,'').trim();buf='';done?.(r)}}
+let quiet=false;
+function ask(cmd,ms=2500){return new Promise((ok,no)=>{const t=setTimeout(()=>{done=null;no(Error('No answer to '+cmd))},ms);done=r=>{clearTimeout(t);done=null;if(!quiet)note(cmd+'  →  '+r.replace(/[\r\n]+/g,' | '));ok(r.toUpperCase().replace(/ /g,''))};buf='';Promise.resolve(obd.send(new TextEncoder().encode(cmd+'\r'))).catch(e=>{clearTimeout(t);done=null;no(e)})})}
+const bytesOf=(r,pid)=>{const m=r.match(new RegExp('41'+pid+'((?:[0-9A-F]{2})+)'));return m?m[1].match(/../g).map(h=>parseInt(h,16)):null};
+const PID={'0C':b=>d.rpm=(b[0]*256+b[1])/4,'0D':b=>obd.speed=b[0],'05':b=>d.coolant=b[0]-40,'11':b=>d.throttle=b[0]/2.55,'10':b=>d.maf=(b[0]*256+b[1])/100};
+const NEED={'0C':2,'10':2};
+async function startElm(){
+ quiet=false;say('Adapter found. Talking to the car…');
+ await ask('ATZ',5000).catch(()=>{});
+ for(const c of['ATE0','ATL0','ATS0','ATH0','ATSP0'])await ask(c);
+ let r=await ask('0100',12000).catch(()=>'');
+ if(!bytesOf(r,'00')){await ask('ATSP6');await ask('ATSH7E0');r=await ask('0100',5000).catch(()=>'')}
+ if(!bytesOf(r,'00')){
+  const alt=await ask('2100',5000).catch(()=>'');
+  await ask('1A90',5000).catch(()=>'');
+  say(/7F01|6100/.test(r+alt)?'The engine computer answered, but it uses Suzuki’s own language and not standard OBD. RPM stays blank. Copy this log.':'The adapter works but the car did not answer. Check that the ignition is on, then try again.');
+  obd.close?.();return}
+ const have=new Set();const add=(resp,base)=>{for(const m of resp.matchAll(new RegExp('41'+base.toString(16).padStart(2,'0').toUpperCase()+'([0-9A-F]{8})','g'))){const n=parseInt(m[1],16);for(let i=0;i<32;i++)if(n>>>(31-i)&1)have.add((base+i+1).toString(16).padStart(2,'0').toUpperCase())}};
+ add(r,0);
+ goLive();obd.on=true;say('Linked. The car offers '+have.size+' readings.');quiet=true;
+ const slow=['05','11','10'].filter(p=>have.has(p)).concat('V');let i=0,bad=0;
+ const read=async p=>{const b=bytesOf(await ask(p==='0C'||p==='0D'?'01'+p+'1':'01'+p),p);if(b&&b.length>=(NEED[p]||1)){PID[p](b);return true}if(p==='0C')d.rpm=null;if(p==='0D')obd.speed=null;return false};
+ while(obd.on){try{let ok=false;if(have.has('0C'))ok=await read('0C');if(have.has('0D'))ok=await read('0D')||ok;
+   const s=slow[i++%slow.length];if(s==='V'){const m=(await ask('ATRV')).match(/(\d+\.\d)V?/);d.volt=m?+m[1]:null}else await read(s);
+   bad=ok?0:bad+1}catch{bad++}
+  if(bad>8){drop('Link lost. Turn the ignition on and connect again.');return}}
+}
+function drop(t){if(!obd.on&&!obd.send)return;const c=obd.close;obd.on=false;obd.send=null;obd.close=null;obd.speed=null;quiet=false;if(mode==='live')Object.assign(d,{rpm:null,coolant:null,volt:null,throttle:null,maf:null});c?.();if(t)say(t)}
+async function viaBle(){
+ if(!navigator.bluetooth)return say(isSecureContext?'This browser has no Bluetooth access. Use Chrome on Android.':'Open the page from its https link first.');
+ try{drop();const S=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+  const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:S});say('Connecting to '+(dev.name||'adapter')+'…');
+  const gatt=await dev.gatt.connect();let w=null,n=null;
+  for(const s of await gatt.getPrimaryServices()){let a=null,b=null;for(const c of await s.getCharacteristics()){if(!b&&(c.properties.notify||c.properties.indicate))b=c;if(!a&&(c.properties.write||c.properties.writeWithoutResponse))a=c}if(a&&b){w=a;n=b;break}}
+  if(!w){gatt.disconnect();return say('This device does not look like an OBD adapter.')}
+  await n.startNotifications();n.addEventListener('characteristicvaluechanged',e=>rx(e.target.value));
+  obd.send=async u=>{for(let i=0;i<u.length;i+=20){const p=u.slice(i,i+20);await(w.properties.writeWithoutResponse?w.writeValueWithoutResponse(p):w.writeValueWithResponse(p))}};
+  obd.close=()=>dev.gatt.disconnect();dev.addEventListener('gattserverdisconnected',()=>{if(obd.on)drop('Adapter disconnected.')},{once:true});
+  await startElm()}catch(e){obd.on=false;say(e.name==='NotFoundError'?'No adapter chosen.':'Could not connect: '+e.message)}}
+async function viaSerial(){
+ if(!navigator.serial)return say(isSecureContext?'This browser cannot use Classic Bluetooth adapters. Use a BLE adapter, or update Chrome.':'Open the page from its https link first.');
+ try{drop();const port=await navigator.serial.requestPort();await port.open({baudRate:38400});const w=port.writable.getWriter(),r=port.readable.getReader();
+  obd.send=u=>w.write(u);obd.close=async()=>{try{await r.cancel();r.releaseLock();w.releaseLock();await port.close()}catch{}};
+  (async()=>{try{for(;;){const{value,done:end}=await r.read();if(end)break;rx(value)}}catch{}if(obd.on)drop('Adapter disconnected.')})();
+  await startElm()}catch(e){obd.on=false;say(e.name==='NotFoundError'?'No adapter chosen.':'Could not connect: '+e.message)}}
+
+/* ---------- buttons ---------- */
+const showLimit=()=>$('lOut').textContent=limit+' km/h';showLimit();
+const setLimit=v=>{limit=Math.max(20,Math.min(200,v));store.set('limit',limit);showLimit()};
+$('lDown').onclick=()=>setLimit(limit-10);$('lUp').onclick=()=>setLimit(limit+10);
+document.querySelectorAll('button[data-look]').forEach(b=>b.onclick=()=>look(b.dataset.look));
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('bSet').onclick=()=>$('dSet').showModal();$('bObd').onclick=()=>$('dObd').showModal();
+$('bLive').onclick=goLive;$('bBle').onclick=viaBle;$('bSer').onclick=viaSerial;
+$('bTrip').onclick=()=>{if(mode==='demo')demoTrip=emptyTrip();trip=emptyTrip();store.set('trip',trip);drawTiles()};
+$('bDemo').onclick=()=>{drop();if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;gpsErr='';store.set('trip',trip);mode='demo';d=blank();demoTrip=emptyTrip();$('bLive').textContent='Go live';$('bLive').classList.add('main');$('dSet').close()};
+$('bFull').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{})};
+$('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(lines.join('\n'));$('bCopy').textContent='Copied'}catch{$('log').select()}};
+drawTiles();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
